@@ -2,7 +2,7 @@
 
 A Swift 5.9/6 + SwiftUI client for CrownOS's FFSP protocol. It is written to match fileshare-linux
 byte for byte, including the link confirmation and receive checks in the
-[FFSP consent fix](https://github.com/aarav50/crownos-mac-fileshare/tree/main/crownos-mac-fixes/ffsp-protocol): a new
+[FFSP consent fix](https://github.com/Crown-OS/crownos-mac-patches/tree/main/crownos-mac-fixes/ffsp-protocol): a new
 computer is trusted only after the person compares the six-digit code, a remembered computer must
 keep its key, an incoming file is taken only after the person accepts it, and a received file
 never replaces one already on the phone.
@@ -65,8 +65,8 @@ cargo build --release && ../run/go.sh <file-from-linux> <file-from-phone> aes
 ```
 
 `harness/Cargo.toml` builds against the consent fix branch of ffsp-protocol
-(`aarav50/ffsp-protocol`, `fix/consent-and-hardening`), the same code as the
-[Mac fixes bundle](https://github.com/aarav50/crownos-mac-fileshare/tree/main/crownos-mac-fixes/ffsp-protocol).
+(`Crown-OS/ffsp-protocol`, pending upstream integration), the same code as the
+[Mac fixes bundle](https://github.com/Crown-OS/crownos-mac-patches/tree/main/crownos-mac-fixes/ffsp-protocol).
 The Python mirror needs `cryptography`.
 `PHONE_CONFIRM_DELAY=3 ../run/go.sh …` makes the phone confirm the link after Linux does, which
 exercises the held control messages.

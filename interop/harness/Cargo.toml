@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-ffsp-protocol = { git = "https://github.com/aarav50/ffsp-protocol", branch = "fix/consent-and-hardening" }
+ffsp-protocol = { git = "https://github.com/Crown-OS/ffsp-protocol", branch = "main" }
 blake3 = "1"
 snow = { version = "0.10", features = ["risky-raw-split"] }
 hex = "0.4"
