@@ -90,7 +90,7 @@ extension FixedWidthInteger {
 
 extension Array where Element == UInt8 {
     public var hex: String {
-        let digits = Array("0123456789abcdef")
+        let digits: [Character] = Array<Character>("0123456789abcdef")
         return String(flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0xF)]] })
     }
 

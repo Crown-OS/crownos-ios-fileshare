@@ -17,6 +17,14 @@ public struct PairedComputer: Codable, Sendable, Identifiable, Hashable {
     public var lastPort: UInt16
     public var name: String
     public var id: String { deviceId.hex }
+
+    public init(deviceId: [UInt8], linkSecret: [UInt8], lastHost: String, lastPort: UInt16, name: String) {
+        self.deviceId = deviceId
+        self.linkSecret = linkSecret
+        self.lastHost = lastHost
+        self.lastPort = lastPort
+        self.name = name
+    }
 }
 
 public enum PeerStore {
