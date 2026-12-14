@@ -3,3 +3,6 @@ __pycache__/
 interop/run/inbox_*/
 interop/run/linux.log
 interop/run/phone.log
+xcuserdata/
+.build/
+.swiftpm/

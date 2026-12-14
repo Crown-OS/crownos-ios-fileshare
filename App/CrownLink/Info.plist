@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Merge these keys into the app target's Info. -->
+    <!-- Xcode adds the generated keys of the app target to these. -->
     <key>NSLocalNetworkUsageDescription</key>
     <string>CrownLink connects to your computer over Wi-Fi and USB to send and receive files.</string>
     <key>NSBonjourServices</key>

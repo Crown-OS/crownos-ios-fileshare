@@ -18,9 +18,8 @@ never replaces one already on the phone.
 
 ## Status
 
-* **Not compiled.** This sandbox has no Swift toolchain. The sources pass a tree-sitter-swift
-  parse, and the code was reviewed by hand for type errors. Expect a few small compile fixes on
-  the first Xcode build, then run `swift test`.
+* **Compiled.** The app builds for iOS in Xcode, and `swift test` passes on macOS (15 tests,
+  including all Rust vectors).
 * The **algorithms are verified**. `interop/pyref/ffsp_ref.py` mirrors FFSPKit function for
   function. It matches all 80 Rust vectors and snow's Noise transcript. Its phone peer completed
   two-lane transfers in both directions against the real Rust engine, with byte-identical files.
@@ -47,13 +46,22 @@ never replaces one already on the phone.
 
 ## Building the app
 
-1. In Xcode, make a new iOS App target named CrownLink (iOS 17+), then add this folder as a local
-   package and link `FFSPKit`.
-2. Replace the template's Swift files with `App/CrownLink/*.swift`. Merge the keys from
-   `App/CrownLink/Info.plist` into the target's Info (Local Network, Bonjour
-   `_crowncrate._tcp`, Bluetooth).
+1. Open `CrownLink.xcodeproj`. The CrownLink app target links `FFSPKit` from this folder as a
+   local package, and takes its usage keys (Local Network, Bonjour `_crowncrate._tcp`,
+   Bluetooth) from `App/CrownLink/Info.plist`.
+2. Under Signing & Capabilities, select your team. Change the bundle id
+   (`org.crownos.CrownLink`) if your team cannot use it. Then run on an iPhone.
 3. On the computer: `fileshare-linux --mediums wifi,usbnet receive` (see the guide). In the app,
    enter the computer's Wi-Fi address and tap Connect.
+
+The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+After you add or move app files, run `xcodegen` to generate it again.
+
+To build without signing, from the command line:
+
+```sh
+xcodebuild -project CrownLink.xcodeproj -scheme CrownLink -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+```
 
 ## Re-running the checks
 
