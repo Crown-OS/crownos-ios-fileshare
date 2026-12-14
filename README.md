@@ -40,7 +40,7 @@ never replaces one already on the phone.
 | `LaneCipher.swift` | AES-256-GCM / ChaCha20-Poly1305 lanes, nonce `LE64(counter) ‖ 0000`, handshake frames |
 | `ChunkTree.swift` | 1 MiB chunk CVs, tree fold to the root, per-chunk verification |
 | `Scheduler.swift` | Earliest Completion First striping, in-flight caps, stalls, tail duplication |
-| `Transport.swift` | NWConnection lanes pinned to `.wifi` or `.wiredEthernet`, with a hotspot-bridge fallback |
+| `Transport.swift` | NWConnection lanes: Wi-Fi pinned to `.wifi`, USB bound to the phone's Personal Hotspot address |
 | `PeerEngine.swift` | The session actor: dial, handshake (responder), lane invites, send and receive, keepalive |
 | `Discovery.swift`, `BeaconScanner.swift` | 0xFCF1 beacon parsing, ephemeral ids, CoreBluetooth scanner (no GATT exists) |
 | `PeerStore.swift` | Keychain identity and paired computers |

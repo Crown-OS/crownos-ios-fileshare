@@ -6,12 +6,14 @@
 // kind of interface so the scheduler really stripes over two physical links:
 //
 //   Medium.wifiInfra     -> requiredInterfaceType = .wifi
-//   Medium.usbAccessory  -> requiredInterfaceType = .wiredEthernet (USB tethering, ipheth on Linux)
+//   Medium.usbAccessory  -> bound to the phone's Personal Hotspot address (USB tethering, ipheth on Linux)
 //
-// iOS caveat (not verifiable without a device): with Personal Hotspot over USB the iPhone side of
-// the link is a bridge interface, and NWPathMonitor may report it as .other instead of
-// .wiredEthernet. `InterfacePicker` therefore falls back to an explicit NWInterface found by name
-// ("bridge*", "en*" that is not Wi-Fi) or by holding an IPv4 address in 172.20.10.0/28.
+// USB lane on iOS: with Personal Hotspot over USB the iPhone side of the link is the hotspot bridge
+// (bridge100, 172.20.10.1/28). It is not .wiredEthernet, and NWPathMonitor does not list it in
+// availableInterfaces (it is not a path to the internet), so pinning by interface type leaves the
+// lane with no usable interface. Instead the USB lane is bound to the phone's own address on the
+// subnet that holds the invite's host (found with getifaddrs); the kernel's subnet route then
+// carries it over the cable. `InterfacePicker` is only a fallback when no such address exists.
 
 #if canImport(Network)
 import Foundation
@@ -67,6 +69,33 @@ public final class InterfacePicker: @unchecked Sendable {
     }
 }
 
+/// Local IPv4 addresses, read with getifaddrs (sees the hotspot bridge, unlike NWPathMonitor).
+public enum LocalIPv4 {
+    /// The up, non-loopback local interface whose IPv4 subnet contains `host`, and its address.
+    public static func address(onSubnetOf host: String) -> (interface: String, address: String)? {
+        var target = in_addr()
+        guard inet_pton(AF_INET, host, &target) == 1 else { return nil }
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return nil }
+        defer { freeifaddrs(head) }
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = entry.pointee
+            guard let addr = ifa.ifa_addr, let mask = ifa.ifa_netmask,
+                  addr.pointee.sa_family == sa_family_t(AF_INET),
+                  ifa.ifa_flags & UInt32(IFF_UP) != 0,
+                  ifa.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
+            let a = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+            let m = mask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+            guard m != 0, a & m == target.s_addr & m else { continue }
+            var local = in_addr(s_addr: a)
+            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+            guard inet_ntop(AF_INET, &local, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { continue }
+            return (String(cString: ifa.ifa_name), String(cString: buffer))
+        }
+        return nil
+    }
+}
+
 public enum TransportError: Error, Sendable {
     case noInterface(LaneRoute)
     case failed(String)
@@ -89,12 +118,14 @@ public final class FramedConnection: @unchecked Sendable {
         case .wifi:
             params.requiredInterfaceType = .wifi
         case .wired:
-            if let iface = picker?.wiredInterface(), iface.type != .wiredEthernet {
-                params.requiredInterface = iface // hotspot bridge reported as .other
-            } else {
-                params.requiredInterfaceType = .wiredEthernet
+            if let local = LocalIPv4.address(onSubnetOf: host), let ip = IPv4Address(local.address) {
+                // e.g. 172.20.10.1 on bridge100: the subnet route sends this over the USB cable.
+                params.requiredLocalEndpoint = .hostPort(host: .ipv4(ip), port: .any)
+            } else if let iface = picker?.wiredInterface() {
+                params.requiredInterface = iface
             }
-            params.prohibitedInterfaceTypes = [.cellular, .wifi]
+            // No interface-type pin: iOS does not type the hotspot bridge as wired, and a
+            // .wiredEthernet requirement (or a .wifi prohibition) leaves the lane unsatisfiable.
         case .any:
             break
         }
@@ -116,6 +147,7 @@ public final class FramedConnection: @unchecked Sendable {
     }
 
     private func race(_ timeout: Duration) async throws {
+        let waitReason = Box<String>()
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
@@ -124,8 +156,15 @@ public final class FramedConnection: @unchecked Sendable {
                         switch state {
                         case .ready: if once.claim() { cont.resume() }
                         case .failed(let e): if once.claim() { cont.resume(throwing: TransportError.failed("\(e)")) }
-                        case .waiting(let e): if once.claim() { cont.resume(throwing: TransportError.failed("waiting: \(e)")) }
-                        case .cancelled: if once.claim() { cont.resume(throwing: TransportError.closed) }
+                        case .waiting(let e):
+                            // Not fatal: iOS waits here while the Local Network prompt is up or a
+                            // path is coming up. Keep the reason for the timeout's error.
+                            waitReason.set("\(e)")
+                        case .cancelled:
+                            if once.claim() {
+                                if let reason = waitReason.get() { cont.resume(throwing: TransportError.failed("waiting: \(reason)")) }
+                                else { cont.resume(throwing: TransportError.closed) }
+                            }
                         default: break
                         }
                     }
@@ -135,6 +174,7 @@ public final class FramedConnection: @unchecked Sendable {
             group.addTask {
                 try await Task.sleep(for: timeout)
                 self.connection.cancel() // resumes the waiting child so the group can finish
+                if let reason = waitReason.get() { throw TransportError.failed("waiting: \(reason)") }
                 throw TransportError.timedOut
             }
             defer { group.cancelAll() }
@@ -177,6 +217,13 @@ public final class FramedConnection: @unchecked Sendable {
     }
 
     public func close() { connection.cancel() }
+}
+
+final class Box<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T?
+    func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
+    func get() -> T? { lock.lock(); defer { lock.unlock() }; return value }
 }
 
 final class OnceFlag: @unchecked Sendable {
