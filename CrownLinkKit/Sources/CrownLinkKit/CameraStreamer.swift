@@ -79,7 +79,7 @@ public final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBuffe
         followTheLink(encoder)
         let forceKeyframe = runtime.takeKeyframeRequest(peer: start.peer, index: start.index)
         let options: CFDictionary? = forceKeyframe
-            ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue] as CFDictionary
+            ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
             : nil
         let presented = CMSampleBufferGetPresentationTimeStamp(sample)
         VTCompressionSessionEncodeFrame(encoder, imageBuffer: pixels, presentationTimeStamp: presented,
@@ -104,7 +104,7 @@ public final class CameraStreamer: NSObject, AVCaptureVideoDataOutputSampleBuffe
 
     private func makeEncoder(width: Int32, height: Int32) -> VTCompressionSession? {
         var made: VTCompressionSession?
-        let specification = [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: kCFBooleanTrue] as CFDictionary
+        let specification = [kVTVideoEncoderSpecification_EnableLowLatencyRateControl: true] as CFDictionary
         guard VTCompressionSessionCreate(allocator: nil, width: width, height: height,
                                          codecType: kCMVideoCodecType_H264,
                                          encoderSpecification: specification, imageBufferAttributes: nil,

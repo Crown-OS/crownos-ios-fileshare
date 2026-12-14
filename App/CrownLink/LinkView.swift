@@ -105,7 +105,7 @@ private struct DeviceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Circle().fill(device.connected ? .green : .gray).frame(width: 8, height: 8)
+                Circle().fill(device.connected ? Color.green : Color.gray).frame(width: 8, height: 8)
                 Text(device.name).font(.headline)
             }
             ForEach(LinkModel.sharedFeatures, id: \.self) { feature in

@@ -100,9 +100,9 @@ public final class LLTSBonjour: NSObject, NetServiceBrowserDelegate, NetServiceD
     static func ipv4(socketAddress data: Data) -> String? {
         data.withUnsafeBytes { raw -> String? in
             guard raw.count >= MemoryLayout<sockaddr_in>.size,
-                  raw.load(as: sockaddr.self).sa_family == sa_family_t(AF_INET)
+                  raw.loadUnaligned(as: sockaddr.self).sa_family == sa_family_t(AF_INET)
             else { return nil }
-            var address = raw.load(as: sockaddr_in.self).sin_addr
+            var address = raw.loadUnaligned(as: sockaddr_in.self).sin_addr
             var text = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
             guard inet_ntop(AF_INET, &address, &text, socklen_t(INET_ADDRSTRLEN)) != nil else { return nil }
             return String(cString: text)

@@ -32,7 +32,7 @@ public final class MicStreamer: @unchecked Sendable {
             guard let converted = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return }
             var given = false
             var failure: NSError?
-            converter.convert(to: converted, error: &failure) { _, state in
+            _ = converter.convert(to: converted, error: &failure) { _, state in
                 if given {
                     state.pointee = .noDataNow
                     return nil

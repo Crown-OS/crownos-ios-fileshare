@@ -106,7 +106,9 @@ public enum LLTSEvent: Sendable {
         let stream = object["stream"] as? [String: Any] ?? [:]
         let params = object["params"] as? [String: Any] ?? [:]
         func number(_ key: String) -> NSNumber { params[key] as? NSNumber ?? 0 }
-        let request = (try? JSONSerialization.data(withJSONObject: object["request"] ?? [:]))
+        // A request without options, such as the microphone's, is a bare JSON string.
+        let request = object["request"]
+            .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
             .map { String(decoding: $0, as: UTF8.self) } ?? ""
         return .mediaStart(MediaStart(
             peer: peer,
