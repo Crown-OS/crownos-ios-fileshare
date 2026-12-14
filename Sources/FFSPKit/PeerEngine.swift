@@ -45,6 +45,10 @@ public enum PeerEvent: Sendable {
     case laneUp(lane: UInt16, medium: Medium, route: LaneRoute)
     case laneDown(lane: UInt16, reason: String)
     case incomingOffer(transfer: UInt32, name: String, length: UInt64)
+    /// Reading and checksumming a file before it is offered: `bytes` of `total` done so far.
+    case preparing(name: String, bytes: UInt64, total: UInt64)
+    /// The file was offered; the computer has not accepted it yet.
+    case offered(transfer: UInt32, name: String, length: UInt64)
     case progress(transfer: UInt32, outbound: Bool, bytes: UInt64, total: UInt64, chunksPerLane: [UInt16: Int])
     case received(transfer: UInt32, file: URL)
     case sent(transfer: UInt32)
@@ -469,12 +473,18 @@ public actor PeerEngine {
         guard session != nil, confirmed, !lanes.isEmpty else { throw FFSPError.notConnected }
         let length = UInt64((try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.uint64Value ?? 0)
         let layout = ChunkLayout(totalLength: length)
-        let (cvs, root) = try await Task.detached { try Self.hashFile(url, layout: layout) }.value
+        let name = url.lastPathComponent
+        let emit = self.emit
+        emit.yield(.preparing(name: name, bytes: 0, total: length))
+        let (cvs, root) = try await Task.detached {
+            try Self.hashFile(url, layout: layout) { done in emit.yield(.preparing(name: name, bytes: done, total: length)) }
+        }.value
         var scheduler = ChunkScheduler(layout: layout)
         for (id, lane) in lanes { scheduler.addLane(id, kbps: lane.medium.hint.kbps, rttMicros: laneRTT[id] ?? lane.medium.hint.rttMicros) }
         let t = nextTransferId; nextTransferId &+= 1
         outbound = Outbound(id: t, url: url, layout: layout, cvs: cvs, root: root, scheduler: scheduler, file: try FileHandle(forReadingFrom: url))
-        try await sendControl(.transferOffer(transfer: t, entries: [ManifestEntry(name: url.lastPathComponent, length: length, root: root)]))
+        try await sendControl(.transferOffer(transfer: t, entries: [ManifestEntry(name: name, length: length, root: root)]))
+        emit.yield(.offered(transfer: t, name: name, length: length))
 
         while let out = outbound, out.id == t, !(out.accepted && out.ready) { try await Task.sleep(for: .milliseconds(10)) }
         while var out = outbound, out.id == t, !out.scheduler.isComplete {
@@ -506,17 +516,42 @@ public actor PeerEngine {
         emit.yield(.progress(transfer: out.id, outbound: true, bytes: bytes, total: out.layout.totalLength, chunksPerLane: perLane))
     }
 
-    /// Streams the file once, 1 MiB at a time, into chunk CVs and the root.
-    static func hashFile(_ url: URL, layout: ChunkLayout) throws -> ([[UInt8]], [UInt8]) {
+    /// Streams the file once into chunk CVs and the root. Chunk CVs are independent, so each batch
+    /// of chunks is hashed on every core at once; `progress` gets the bytes done after each batch.
+    static func hashFile(_ url: URL, layout: ChunkLayout,
+                         progress: (@Sendable (UInt64) -> Void)? = nil) throws -> ([[UInt8]], [UInt8]) {
         let fh = try FileHandle(forReadingFrom: url)
         defer { try? fh.close() }
         if layout.isSingleChunk {
-            return ([], BLAKE3.hash([UInt8](try fh.readToEnd() ?? Data())))
+            let root = BLAKE3.hash([UInt8](try fh.readToEnd() ?? Data()))
+            progress?(layout.totalLength)
+            return ([], root)
         }
         var cvs: [[UInt8]] = []
-        for i in 0 ..< layout.count {
-            let piece = [UInt8](try fh.read(upToCount: layout.length(at: i)) ?? Data())
-            cvs.append(ChunkTree.chunkCV(offset: layout.offset(of: i), payload: piece[...]))
+        cvs.reserveCapacity(layout.count)
+        let batch = max(1, ProcessInfo.processInfo.activeProcessorCount) * 4 // ~1 MiB each in memory
+        var start = 0
+        var done: UInt64 = 0
+        while start < layout.count {
+            let end = min(start + batch, layout.count)
+            let first = start
+            var pieces: [[UInt8]] = []
+            for i in first ..< end {
+                let piece = [UInt8](try fh.read(upToCount: layout.length(at: i)) ?? Data())
+                guard piece.count == layout.length(at: i) else { throw TransportError.failed("file changed while reading it") }
+                pieces.append(piece)
+            }
+            var out = [[UInt8]](repeating: [], count: pieces.count)
+            out.withUnsafeMutableBufferPointer { buffer in
+                let base = buffer.baseAddress!
+                DispatchQueue.concurrentPerform(iterations: pieces.count) { k in
+                    (base + k).pointee = ChunkTree.chunkCV(offset: layout.offset(of: first + k), payload: pieces[k][...])
+                }
+            }
+            cvs += out
+            done += pieces.reduce(UInt64(0)) { $0 + UInt64($1.count) }
+            progress?(done)
+            start = end
         }
         return (cvs, ChunkTree.foldRoot(cvs, layout: layout))
     }

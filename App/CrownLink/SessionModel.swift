@@ -1,6 +1,10 @@
 import FFSPKit
 import Foundation
 import Observation
+import os
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 @Observable
@@ -21,8 +25,14 @@ final class SessionModel {
     var verificationCode: String?
     var suite: CipherSuite?
     var lanes: [LaneRow] = []
+    /// Fraction done; nil while a step has no measurable progress (shown as a spinner).
     var progress: Double?
     var progressLabel = ""
+    var progressDetail = ""
+    /// Preparing, offering, sending or receiving a file.
+    var busy = false
+    /// Why the last transfer failed, shown under the progress bar.
+    var transferError: String?
     var chunksPerLane: [UInt16: Int] = [:]
     var received: [URL] = []
     var log: [String] = []
@@ -37,6 +47,9 @@ final class SessionModel {
     private var offerAnswer: CheckedContinuation<Bool, Never>?
     /// The remembered computer being dialed, whose key must not have changed.
     private var dialing: PairedComputer?
+    private var transferStart: Date?
+    /// Mirrors the on-screen log to the system log: `idevicesyslog | grep CrownLink` on Linux.
+    private let logger = Logger(subsystem: "org.crownos.CrownLink", category: "session")
 
     let inbox: URL = {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Inbox", isDirectory: true)
@@ -75,6 +88,7 @@ final class SessionModel {
         Task { await e?.disconnect() }
         engine = nil; phase = .idle; lanes = []; verificationCode = nil
         answerOffer(false)
+        finishTransfer()
     }
 
     /// The person compared the code on the computer: true if it matched.
@@ -99,20 +113,49 @@ final class SessionModel {
     }
 
     func send(_ url: URL) {
-        guard let engine else { return }
+        guard let engine, !busy else { return }
+        transferError = nil
+        setBusy(true)
+        progress = 0
+        progressLabel = "Preparing \(url.lastPathComponent)"
+        progressDetail = "Opening the file"
+        note("Preparing \(url.lastPathComponent)")
         Task {
+            // Read the picked file in place: copying 1 GB into the app first took minutes with no
+            // feedback. The security scope stays open until the send has finished.
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            // Copy out of the picker's sandbox so the file stays readable for the whole transfer.
-            let local = FileManager.default.temporaryDirectory.appendingPathComponent(url.lastPathComponent)
-            try? FileManager.default.removeItem(at: local)
             do {
-                try FileManager.default.copyItem(at: url, to: local)
-                try await engine.send(file: local)
+                try await engine.send(file: url)
             } catch {
-                log.append("Send failed: \(error)")
+                // A decline already set a clearer reason through .ended; keep that one.
+                if transferError == nil { transferError = "Send failed: \(error)" }
+                note("Send failed: \(error)")
+                finishTransfer()
             }
         }
+    }
+
+    private func note(_ line: String) {
+        log.append(line)
+        logger.notice("\(line, privacy: .public)")
+    }
+
+    private func setBusy(_ on: Bool) {
+        busy = on
+        #if canImport(UIKit)
+        // A locked screen suspends the app, which drops both lanes in the middle of a transfer.
+        UIApplication.shared.isIdleTimerDisabled = on
+        #endif
+    }
+
+    private func finishTransfer() {
+        progress = nil; progressLabel = ""; progressDetail = ""; transferStart = nil
+        setBusy(false)
+    }
+
+    private static func size(_ n: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(clamping: n), countStyle: .file)
     }
 
     func startScanning() {
@@ -139,17 +182,17 @@ final class SessionModel {
             phase = .confirming
             peerId = peer
             verificationCode = String(format: "%06u", code)
-            log.append("New computer \(peer.hex.prefix(8)): compare the code before linking")
+            note("New computer \(peer.hex.prefix(8)): compare the code before linking")
         case let .linkRefused(peer):
             phase = .idle
-            log.append("Did not link with \(peer.hex.prefix(8))")
+            note("Did not link with \(peer.hex.prefix(8))")
         case let .linked(peer, code, suite):
             phase = .linked
             peerId = peer
             verificationCode = String(format: "%06u", code)
             self.suite = suite
             let suiteName = suite == .aes256Gcm ? "AES-256-GCM" : "ChaCha20-Poly1305"
-            log.append("Linked to \(peer.hex.prefix(8)), \(suiteName)")
+            note("Linked to \(peer.hex.prefix(8)), \(suiteName)")
             Task {
                 let secret = await self.engine?.linkSecret
                 if let secret {
@@ -160,26 +203,50 @@ final class SessionModel {
             }
         case let .laneUp(lane, medium, route):
             lanes.append(LaneRow(id: lane, medium: medium, route: route))
-            log.append("Lane \(lane) up over \(route)")
+            note("Lane \(lane) up over \(route)")
         case let .laneDown(lane, reason):
             lanes.removeAll { $0.id == lane }
-            log.append("Lane \(lane) closed: \(reason)")
-            if lanes.isEmpty { phase = .idle }
+            note("Lane \(lane) closed: \(reason)")
+            if lanes.isEmpty {
+                phase = .idle
+                if busy { transferError = "Every lane closed during the transfer" }
+                finishTransfer()
+            }
         case let .incomingOffer(_, name, length):
-            log.append("Receiving \(name) (\(ByteCountFormatter.string(fromByteCount: Int64(length), countStyle: .file)))")
+            note("Receiving \(name) (\(ByteCountFormatter.string(fromByteCount: Int64(length), countStyle: .file)))")
+        case let .preparing(name, bytes, total):
+            progress = total == 0 ? 1 : Double(bytes) / Double(total)
+            progressLabel = "Preparing \(name)"
+            progressDetail = "Checksummed \(Self.size(bytes)) of \(Self.size(total))"
+        case let .offered(_, name, length):
+            progress = nil
+            progressLabel = "Waiting for the computer to accept \(name)"
+            progressDetail = "\(Self.size(length)). Answer the prompt in fileshare-linux."
+            note("Offered \(name) (\(Self.size(length)))")
         case let .progress(_, outbound, bytes, total, perLane):
+            if transferStart == nil { transferStart = Date(); transferError = nil; setBusy(true) }
             progress = total == 0 ? 1 : Double(bytes) / Double(total)
             progressLabel = outbound ? "Sending" : "Receiving"
+            var detail = "\(Self.size(bytes)) of \(Self.size(total))"
+            if let start = transferStart {
+                let seconds = Date().timeIntervalSince(start)
+                if seconds > 0.5 { detail += " · \(Self.size(UInt64(Double(bytes) / seconds)))/s" }
+            }
+            progressDetail = detail
             chunksPerLane = perLane
         case let .received(_, file):
-            received.insert(file, at: 0); progress = nil
-            log.append("Saved \(file.lastPathComponent)")
+            received.insert(file, at: 0)
+            note("Saved \(file.lastPathComponent)")
+            finishTransfer()
         case .sent:
-            progress = nil; log.append("Sent")
+            note("Sent")
+            finishTransfer()
         case let .ended(_, reason):
-            progress = nil; log.append("Transfer ended: \(reason)")
+            transferError = "Transfer ended: \(reason)"
+            note("Transfer ended: \(reason)")
+            finishTransfer()
         case let .failed(message):
-            log.append(message)
+            note(message)
         }
     }
 }
