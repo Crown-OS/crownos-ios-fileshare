@@ -75,7 +75,18 @@ actor Lane {
 
     func send(_ kind: FrameKind, _ body: [UInt8]) async throws {
         let frame = try cipher.seal(kind: kind, body: body)
-        try await connection.send(frame) // enqueued before this actor can run another send
+        // Enqueue on the socket synchronously, still on this actor. Awaiting a nonisolated async
+        // function here (as FramedConnection.send is) hops off the actor *before* its body runs, so
+        // another send could seal nonce N+1 and reach the socket first. The receiver then fails to
+        // authenticate the frame and closes the lane, which is what killed lanes mid-transfer.
+        // A continuation's body runs synchronously in the caller's isolation, so the enqueue
+        // below happens in nonce order.
+        let connection = self.connection.connection
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            connection.send(content: Data(frame), completion: .contentProcessed { error in
+                if let error { cont.resume(throwing: TransportError.failed("\(error)")) } else { cont.resume() }
+            })
+        }
     }
 
     func startPing(now: UInt64) -> UInt64? {
