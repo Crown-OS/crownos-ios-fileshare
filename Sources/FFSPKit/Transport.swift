@@ -122,7 +122,9 @@ public final class FramedConnection: @unchecked Sendable {
         params.prohibitedInterfaceTypes = [.cellular] // never let a lane fall back to mobile data
         switch route {
         case .wifi:
-            params.requiredInterfaceType = .wifi
+            #if !targetEnvironment(simulator)
+            params.requiredInterfaceType = .wifi // the simulator reports no Wi-Fi interface
+            #endif
         case .wired:
             if case let .hostPort(.ipv4(host), _) = endpoint,
                let local = LocalIPv4.address(onSubnetOf: "\(host)".components(separatedBy: "%")[0]),
