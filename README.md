@@ -66,6 +66,46 @@ To build without signing, from the command line:
 xcodebuild -project CrownLink.xcodeproj -scheme CrownLink -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
+## Clipboard, camera and microphone (Link tab)
+
+The Link tab runs the llts runtime of CrownOS, the same one as the Android app, through its C
+surface. It talks to `crownlink-linux` on the computer:
+
+* **Clipboard**: the Paste button sends the iPhone clipboard to the computer. While CrownLink is
+  open, text that you copy on the computer comes to the iPhone clipboard.
+* **Camera**: on the computer, run `crownlink-ctl camera` (or `crownlink-ctl camera front`). The
+  iPhone sends its camera as H.264 (VideoToolbox, hardware encoder), and the computer shows it to
+  every app as the "CrownLink Camera" device. `crownlink-ctl stop camera` ends it.
+* **Microphone**: `crownlink-ctl mic`. The iPhone sends its microphone as Opus.
+
+iOS lets these run only while CrownLink is on the screen, so the app keeps the screen on while
+a stream runs.
+
+To build it, first make the runtime library. On the Mac, with Xcode, rustup and cmake
+(`brew install cmake`):
+
+```sh
+scripts/build-llts-xcframework.sh
+```
+
+It takes `llts-protocol` at the commit that the CrownOS workspace pins, applies the patch from
+[crownos-mac-patches](https://github.com/Crown-OS/crownos-mac-patches/tree/main/crownos-mac-fixes/llts-protocol),
+and writes `CrownLinkKit/Frameworks/LLTS.xcframework`. Then build the app as above.
+
+To pair, open CrownOS Settings › Cross-device on the computer and start pairing, then scan the
+QR code in the Link tab. On the computer, `crownlink-linux` must run (`systemctl --user status crownlink-linux`), and
+for the camera the `v4l2loopback` module must be loaded (crownos-base does this; see the
+crownos-iso patch in crownos-mac-patches).
+
+| File | What it does |
+|---|---|
+| `CrownLinkKit/Sources/CrownLinkKit/LLTSRuntime.swift` | Swift wrapper over `llts.h`: start, events, pairing, features, pushes |
+| `LLTSEvent.swift` | The JSON events, decoded |
+| `LLTSBonjour.swift` | Finds and announces `_llts._udp` services (TXT `b` beacon, `p` port) |
+| `CameraStreamer.swift`, `AnnexB.swift` | Camera capture, H.264 encoder, AVCC to Annex-B |
+| `MicStreamer.swift` | Microphone to 48 kHz mono PCM |
+| `App/CrownLink/LinkModel.swift`, `LinkView.swift`, `QRScannerView.swift` | The Link tab |
+
 ## Re-running the checks
 
 ```sh

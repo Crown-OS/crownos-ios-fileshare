@@ -6,3 +6,4 @@ interop/run/phone.log
 xcuserdata/
 .build/
 .swiftpm/
+CrownLinkKit/Frameworks/

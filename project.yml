@@ -9,6 +9,8 @@ options:
 packages:
   FFSPKit:
     path: .
+  CrownLinkKit:
+    path: CrownLinkKit
 targets:
   CrownLink:
     type: application
@@ -19,6 +21,7 @@ targets:
           - Info.plist
     dependencies:
       - package: FFSPKit
+      - package: CrownLinkKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.crownos.CrownLink

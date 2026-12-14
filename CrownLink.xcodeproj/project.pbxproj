@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8F7ACAC5B73F703F9E3079D5 /* LinkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3E096D8662AE11AEDB9B181 /* LinkModel.swift */; };
+		941280321329043F0123FD45 /* LinkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43150329165B87394189E528 /* LinkView.swift */; };
+		11DF6C4F09C9647ADE5B928E /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68A9B0D39776DB033124DBEC /* QRScannerView.swift */; };
+		B314227D1B4E42D415FE73C3 /* CrownLinkKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3BE29573C304225D661572DD /* CrownLinkKit */; };
 		63DCDAB441A78CE17DFC7264 /* SessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C57E7580A81D7C0161BBD7 /* SessionModel.swift */; };
 		72CB0B9A7C380CBD27172160 /* FFSPKit in Frameworks */ = {isa = PBXBuildFile; productRef = A6F26158838FCF6DE1CAD0D4 /* FFSPKit */; };
 		BFDD2DF02B58E1383DA6002B /* CrownLinkApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B2CDF81396C3D0019261FCB /* CrownLinkApp.swift */; };
@@ -14,6 +18,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A3E096D8662AE11AEDB9B181 /* LinkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkModel.swift; sourceTree = "<group>"; };
+		43150329165B87394189E528 /* LinkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkView.swift; sourceTree = "<group>"; };
+		68A9B0D39776DB033124DBEC /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
+		8C90484B511C72AFF2409122 /* CrownLinkKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CrownLinkKit; path = CrownLinkKit; sourceTree = SOURCE_ROOT; };
 		4B2CDF81396C3D0019261FCB /* CrownLinkApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrownLinkApp.swift; sourceTree = "<group>"; };
 		65065A33D28F1CECDFF45B0D /* CrownLink.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CrownLink.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F4DE59FF429ACFFA896A513C /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -27,6 +35,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				72CB0B9A7C380CBD27172160 /* FFSPKit in Frameworks */,
+				B314227D1B4E42D415FE73C3 /* CrownLinkKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -37,6 +46,7 @@
 			isa = PBXGroup;
 			children = (
 				F57F7227885BA326FB5794D0 /* crownos-ios-fileshare */,
+				8C90484B511C72AFF2409122 /* CrownLinkKit */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -47,6 +57,9 @@
 				F4DE59FF429ACFFA896A513C /* ContentView.swift */,
 				4B2CDF81396C3D0019261FCB /* CrownLinkApp.swift */,
 				F9C57E7580A81D7C0161BBD7 /* SessionModel.swift */,
+				A3E096D8662AE11AEDB9B181 /* LinkModel.swift */,
+				43150329165B87394189E528 /* LinkView.swift */,
+				68A9B0D39776DB033124DBEC /* QRScannerView.swift */,
 			);
 			path = CrownLink;
 			sourceTree = "<group>";
@@ -93,6 +106,7 @@
 			name = CrownLink;
 			packageProductDependencies = (
 				A6F26158838FCF6DE1CAD0D4 /* FFSPKit */,
+				3BE29573C304225D661572DD /* CrownLinkKit */,
 			);
 			productName = CrownLink;
 			productReference = 65065A33D28F1CECDFF45B0D /* CrownLink.app */;
@@ -123,6 +137,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				86F9F0CD77902B6884859C8E /* XCLocalSwiftPackageReference "." */,
+				4B599641395A6A8A193D007F /* XCLocalSwiftPackageReference "CrownLinkKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D4405048ED6371B782EEFC48 /* Products */;
@@ -142,6 +157,9 @@
 				EBE79962CB9A5ECF8650FB3A /* ContentView.swift in Sources */,
 				BFDD2DF02B58E1383DA6002B /* CrownLinkApp.swift in Sources */,
 				63DCDAB441A78CE17DFC7264 /* SessionModel.swift in Sources */,
+				8F7ACAC5B73F703F9E3079D5 /* LinkModel.swift in Sources */,
+				941280321329043F0123FD45 /* LinkView.swift in Sources */,
+				11DF6C4F09C9647ADE5B928E /* QRScannerView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -343,6 +361,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		4B599641395A6A8A193D007F /* XCLocalSwiftPackageReference "CrownLinkKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = CrownLinkKit;
+		};
 		86F9F0CD77902B6884859C8E /* XCLocalSwiftPackageReference "." */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = .;
@@ -350,6 +372,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		3BE29573C304225D661572DD /* CrownLinkKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4B599641395A6A8A193D007F /* XCLocalSwiftPackageReference "CrownLinkKit" */;
+			productName = CrownLinkKit;
+		};
 		A6F26158838FCF6DE1CAD0D4 /* FFSPKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FFSPKit;

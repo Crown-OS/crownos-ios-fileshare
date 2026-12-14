@@ -4,11 +4,16 @@
 <dict>
     <!-- Xcode adds the generated keys of the app target to these. -->
     <key>NSLocalNetworkUsageDescription</key>
-    <string>CrownLink connects to your computer over Wi-Fi and USB to send and receive files.</string>
+    <string>CrownLink connects to your computer over Wi-Fi and USB to send files, share the clipboard and stream the camera.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_crowncrate._tcp</string>
+        <string>_llts._udp</string>
     </array>
+    <key>NSCameraUsageDescription</key>
+    <string>CrownLink sends the camera to your computer when the computer uses this iPhone as a webcam, and reads the pairing QR code.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>CrownLink sends the microphone to your computer when the computer uses this iPhone as a microphone.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>CrownLink listens for the Bluetooth beacon of computers you have paired with.</string>
     <key>UIFileSharingEnabled</key>
