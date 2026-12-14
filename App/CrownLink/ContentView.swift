@@ -80,10 +80,28 @@ struct ContentView: View {
                             }
                         }
                     }
-                    Section {
-                        Button("Send a file") { picking = true }
-                        if let p = model.progress {
-                            ProgressView(model.progressLabel, value: p)
+                    Section("Transfer") {
+                        Button("Send a file") { picking = true }.disabled(model.busy)
+                        if model.busy {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(model.progressLabel).font(.subheadline).lineLimit(2)
+                                if let p = model.progress {
+                                    ProgressView(value: p)
+                                } else {
+                                    ProgressView().frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                HStack {
+                                    Text(model.progressDetail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                    Spacer()
+                                    if let p = model.progress {
+                                        Text(p, format: .percent.precision(.fractionLength(0))).font(.caption).monospacedDigit()
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        if let error = model.transferError {
+                            Text(error).font(.footnote).foregroundStyle(.red)
                         }
                     }
                 }
