@@ -236,13 +236,17 @@ the only BLE use is a legacy **advertisement** with Service Data under the 16-bi
 Capabilities: bit0 WIFI_INFRA, bit1 WIFI_DIRECT, bit2 BLUETOOTH_LE, bit3 BLUETOOTH_CLASSIC,
 bit4 USB_ACCESSORY, bit5 AES_HARDWARE.
 
-* mDNS: `_crowncrate._tcp` with TXT `d=<hex of the same 24 bytes>`, `p=<port>`.
+* mDNS: `_crowncrate._tcp` with TXT `d=<hex of the same 24 bytes>`, `p=<port>`. While
+  fileshare-linux waits for a phone on Wi-Fi, it publishes one record for each paired device,
+  plus one record with a random link secret and the extra key `pair=1` for a device that is not
+  paired yet. It publishes them again at each epoch.
 * The Bluetooth **bulk lane** is Bluetooth Classic RFCOMM (SDP UUID `0000FCF1-…`). iOS apps
   cannot open RFCOMM, so an iPhone can never use fileshare-linux's `bluetooth` medium.
 * crownlink-android also uses `0000fcf2-…` ("LLTS_SERVICE"). That is a separate protocol and not
   part of FFSP.
 * fileshare-linux 3fd9b8f contains `BleBeacon` and `MdnsBeacon` but **never starts them**, so
-  first contact with an iPhone is by IP address and port.
+  first contact with an iPhone is by IP address and port. Its `mdns-discovery` branch starts
+  `MdnsBeacon` as described above. `BleBeacon` is still not started.
 * iOS can scan for the beacon (`BeaconScanner.swift`) but cannot transmit one:
   `CBPeripheralManager` will not advertise service data. A future BLE lane for iOS would have to
   be L2CAP CoC, which is not in the protocol.

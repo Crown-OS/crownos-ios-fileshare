@@ -150,6 +150,8 @@ public actor PeerEngine {
     /// Link secret from the pairing, for recognising this computer's BLE/mDNS beacon later.
     public var linkSecret: [UInt8]? { session?.linkSecret }
     public var laneCount: Int { lanes.count }
+    /// The address the first lane reached, to dial again next time.
+    public private(set) var remoteHost: String?
 
     static func nowMicros() -> UInt64 { DispatchTime.now().uptimeNanoseconds / 1_000 }
     static func nowMillis() -> UInt64 { DispatchTime.now().uptimeNanoseconds / 1_000_000 }
@@ -158,8 +160,17 @@ public actor PeerEngine {
 
     /// Dial fileshare-linux (its Wi-Fi address, port 7423) and run the pairing handshake.
     public func connect(host: String, port: UInt16 = FFSP.defaultPort, route: LaneRoute = .wifi) async throws {
-        let conn = try FramedConnection(host: host, port: port, route: route, picker: picker)
+        try await connect(using: try FramedConnection(host: host, port: port, route: route, picker: picker))
+    }
+
+    /// Dial a computer that local network discovery found, and run the pairing handshake.
+    public func connect(to computer: LocalComputer) async throws {
+        try await connect(using: FramedConnection(endpoint: computer.endpoint, route: .wifi, picker: picker))
+    }
+
+    private func connect(using conn: FramedConnection) async throws {
         try await conn.open()
+        remoteHost = conn.remoteHost
         let hs = NoiseXX(initiator: false, staticKey: config.staticKey)
         var seq: UInt16 = 0
         while !hs.isFinished {
@@ -192,8 +203,8 @@ public actor PeerEngine {
             firstFrame = frame
             suite = try detectSuite(header: frame.0, sealed: frame.1, outcome: outcome)
         }
-        let medium: Medium = route == .wired ? .usbAccessory : .wifiInfra
-        attach(id: FFSP.firstLane, medium: medium, route: route, connection: conn, pendingFrame: firstFrame)
+        let medium: Medium = conn.route == .wired ? .usbAccessory : .wifiInfra
+        attach(id: FFSP.firstLane, medium: medium, route: conn.route, connection: conn, pendingFrame: firstFrame)
         let code = KeySchedule.verificationCode(handshakeHash: outcome.handshakeHash)
         emit.yield(confirmed ? .linked(peer: peer, verificationCode: code, suite: suite)
                              : .linkRequested(peer: peer, verificationCode: code, suite: suite))

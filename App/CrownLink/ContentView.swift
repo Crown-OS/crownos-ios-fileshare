@@ -10,7 +10,7 @@ struct ContentView: View {
         @Bindable var model = model
         NavigationStack {
             Form {
-                Section("Computer") {
+                Section("Or enter an address") {
                     TextField("Wi-Fi address", text: $model.host)
                         .keyboardType(.numbersAndPunctuation)
                         .textInputAutocapitalization(.never)
@@ -27,6 +27,22 @@ struct ContentView: View {
                     }
                     if case let .failed(message) = model.phase {
                         Text(message).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+
+                if !model.nearby.isEmpty {
+                    Section("On this network") {
+                        ForEach(model.nearby) { computer in
+                            Button { model.dial(computer) } label: {
+                                HStack {
+                                    Image(systemName: computer.advertisement.deviceClass == .desktop ? "desktopcomputer" : "laptopcomputer")
+                                    Text(model.title(for: computer))
+                                    Spacer()
+                                    if computer.pairedDevice == nil { Text("New").foregroundStyle(.secondary) }
+                                }
+                            }
+                            .disabled(!model.canConnect)
+                        }
                     }
                 }
 

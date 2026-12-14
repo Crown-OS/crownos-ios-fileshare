@@ -108,7 +108,13 @@ public final class FramedConnection: @unchecked Sendable {
     public let connection: NWConnection
     public let route: LaneRoute
 
-    public init(host: String, port: UInt16, route: LaneRoute, picker: InterfacePicker? = nil) throws {
+    public convenience init(host: String, port: UInt16, route: LaneRoute, picker: InterfacePicker? = nil) throws {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw TransportError.failed("bad port \(port)") }
+        self.init(endpoint: .hostPort(host: NWEndpoint.Host(host), port: nwPort), route: route, picker: picker)
+    }
+
+    /// Opens to any endpoint, such as a service that local network discovery found.
+    public init(endpoint: NWEndpoint, route: LaneRoute, picker: InterfacePicker? = nil) {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.enableKeepalive = true
@@ -118,7 +124,9 @@ public final class FramedConnection: @unchecked Sendable {
         case .wifi:
             params.requiredInterfaceType = .wifi
         case .wired:
-            if let local = LocalIPv4.address(onSubnetOf: host), let ip = IPv4Address(local.address) {
+            if case let .hostPort(.ipv4(host), _) = endpoint,
+               let local = LocalIPv4.address(onSubnetOf: "\(host)".components(separatedBy: "%")[0]),
+               let ip = IPv4Address(local.address) {
                 // e.g. 172.20.10.1 on bridge100: the subnet route sends this over the USB cable.
                 params.requiredLocalEndpoint = .hostPort(host: .ipv4(ip), port: .any)
             } else if let iface = picker?.wiredInterface() {
@@ -129,9 +137,19 @@ public final class FramedConnection: @unchecked Sendable {
         case .any:
             break
         }
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw TransportError.failed("bad port \(port)") }
-        connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: params)
+        connection = NWConnection(to: endpoint, using: params)
         self.route = route
+    }
+
+    /// The address the connection reached, without the interface scope, once it is ready.
+    public var remoteHost: String? {
+        guard case let .hostPort(host, _) = connection.currentPath?.remoteEndpoint else { return nil }
+        switch host {
+        case let .ipv4(address): return "\(address)".components(separatedBy: "%")[0]
+        case let .ipv6(address): return "\(address)".components(separatedBy: "%")[0]
+        case let .name(name, _): return name
+        @unknown default: return nil
+        }
     }
 
     /// Parses "host:port" (IPv6 as "[addr]:port"), the LaneInvite endpoint format.

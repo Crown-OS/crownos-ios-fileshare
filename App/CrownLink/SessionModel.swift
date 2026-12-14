@@ -27,12 +27,15 @@ final class SessionModel {
     var received: [URL] = []
     var log: [String] = []
     var beacons: [BeaconSighting] = []
+    /// Computers that announce themselves on this Wi-Fi network.
+    var nearby: [LocalComputer] = []
     var paired: [PairedComputer] = PeerStore.pairedComputers()
     /// An incoming file waiting for the person's yes or no.
     var offer: OfferQuestion?
 
     private var engine: PeerEngine?
     private var scanner: BeaconScanner?
+    private var browser: LocalNetworkBrowser?
     private var peerId: [UInt8]?
     private var offerAnswer: CheckedContinuation<Bool, Never>?
     /// The remembered computer being dialed, whose key must not have changed.
@@ -44,11 +47,43 @@ final class SessionModel {
         return dir
     }()
 
+    var canConnect: Bool {
+        switch phase {
+        case .idle, .failed: true
+        case .connecting, .confirming, .linked: false
+        }
+    }
+
     func connect() {
         guard let p = UInt16(port) else { phase = .failed("Port must be a number"); return }
+        UserDefaults.standard.set(host, forKey: "lastHost")
+        let host = host
+        start { engine in try await engine.connect(host: host, port: p, route: .wifi) }
+    }
+
+    /// Connects to a computer that local network discovery found. A paired one must keep its key.
+    func dial(_ computer: LocalComputer) {
+        port = String(computer.port)
+        dialing = computer.pairedDevice.flatMap { id in paired.first { $0.deviceId == id } }
+        start { engine in try await engine.connect(to: computer) }
+    }
+
+    /// A name for a computer in the list: its paired name, or its kind and a short id.
+    func title(for computer: LocalComputer) -> String {
+        if let id = computer.pairedDevice, let known = paired.first(where: { $0.deviceId == id }) { return known.name }
+        let kind = switch computer.advertisement.deviceClass {
+        case .laptop: "laptop"
+        case .desktop: "desktop"
+        case .phone: "phone"
+        case .tablet: "tablet"
+        case nil: "computer"
+        }
+        return "CrownOS \(kind) \(computer.advertisement.ephemeralId.hex.prefix(4))"
+    }
+
+    private func start(_ open: @escaping @Sendable (PeerEngine) async throws -> Void) {
         phase = .connecting
         lanes = []; verificationCode = nil
-        UserDefaults.standard.set(host, forKey: "lastHost")
         let expected = dialing?.deviceId
         dialing = nil
         Task {
@@ -63,7 +98,7 @@ final class SessionModel {
                 let engine = PeerEngine(configuration: config)
                 self.engine = engine
                 Task { for await e in engine.events { self.apply(e) } }
-                try await engine.connect(host: host, port: p, route: .wifi)
+                try await open(engine)
             } catch {
                 phase = .failed("\(error)")
             }
@@ -117,6 +152,7 @@ final class SessionModel {
 
     func startScanning() {
         let secrets = paired.map { ($0.deviceId, $0.linkSecret) }
+        scanner?.stop()
         let scanner = BeaconScanner(linkSecrets: secrets)
         scanner.onSighting = { s in
             Task { @MainActor in
@@ -125,6 +161,17 @@ final class SessionModel {
             }
         }
         self.scanner = scanner
+
+        browser?.stop()
+        let browser = LocalNetworkBrowser(linkSecrets: secrets)
+        browser.onChange = { found in
+            Task { @MainActor in self.nearby = found }
+        }
+        browser.onFailure = { reason in
+            Task { @MainActor in self.log.append("Local network discovery stopped: \(reason)") }
+        }
+        browser.start()
+        self.browser = browser
     }
 
     func dial(_ computer: PairedComputer) {
@@ -152,10 +199,13 @@ final class SessionModel {
             log.append("Linked to \(peer.hex.prefix(8)), \(suiteName)")
             Task {
                 let secret = await self.engine?.linkSecret
+                if let reached = await self.engine?.remoteHost { self.host = reached }
                 if let secret {
+                    let name = paired.first { $0.deviceId == peer }?.name ?? host
                     try? PeerStore.remember(PairedComputer(deviceId: peer, linkSecret: secret, lastHost: host,
-                                                           lastPort: UInt16(port) ?? FFSP.defaultPort, name: host))
+                                                           lastPort: UInt16(port) ?? FFSP.defaultPort, name: name))
                     paired = PeerStore.pairedComputers()
+                    startScanning()
                 }
             }
         case let .laneUp(lane, medium, route):

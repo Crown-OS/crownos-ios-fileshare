@@ -41,6 +41,7 @@ never replaces one already on the phone.
 | `Scheduler.swift` | Earliest Completion First striping, in-flight caps, stalls, tail duplication |
 | `Transport.swift` | NWConnection lanes: Wi-Fi pinned to `.wifi`, USB bound to the phone's Personal Hotspot address |
 | `PeerEngine.swift` | The session actor: dial, handshake (responder), lane invites, send and receive, keepalive |
+| `LocalNetworkBrowser.swift` | Finds `_crowncrate._tcp` records with `NWBrowser`: paired computers, and computers open to pairing |
 | `Discovery.swift`, `BeaconScanner.swift` | 0xFCF1 beacon parsing, ephemeral ids, CoreBluetooth scanner (no GATT exists) |
 | `PeerStore.swift` | Keychain identity and paired computers |
 
@@ -52,7 +53,9 @@ never replaces one already on the phone.
 2. Under Signing & Capabilities, select your team. Change the bundle id
    (`org.crownos.CrownLink`) if your team cannot use it. Then run on an iPhone.
 3. On the computer: `fileshare-linux --mediums wifi,usbnet receive` (see the guide). In the app,
-   enter the computer's Wi-Fi address and tap Connect.
+   tap the computer under "On this network". If it is not in the list, enter its Wi-Fi address
+   and tap Connect. The list needs a fileshare-linux that announces itself on the local network
+   (its `mdns-discovery` branch).
 
 The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 After you add or move app files, run `xcodegen` to generate it again.
