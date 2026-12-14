@@ -1,0 +1,73 @@
+# Builds the llts runtime for iOS and the unsigned CrownLink app, and publishes them on the
+# rolling "ios-latest" prerelease: CrownLink-unsigned.ipa, CrownLink.app.zip and
+# LLTS.xcframework.zip. Sign the IPA with your own team to install it.
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .build/llts/llts/target
+          key: llts-${{ hashFiles('scripts/build-llts-xcframework.sh') }}
+
+      - name: Build the llts runtime
+        run: |
+          command -v cmake || brew install cmake
+          scripts/build-llts-xcframework.sh
+
+      - name: Build CrownLink
+        run: |
+          xcodebuild -project CrownLink.xcodeproj -scheme CrownLink -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package
+        run: |
+          app=build/Build/Products/Release-iphoneos/CrownLink.app
+          mkdir -p dist/Payload
+          cp -R "$app" dist/Payload/
+          (cd dist && zip -qry CrownLink-unsigned.ipa Payload)
+          (cd "$(dirname "$app")" && zip -qry "$GITHUB_WORKSPACE/dist/CrownLink.app.zip" CrownLink.app)
+          (cd CrownLinkKit/Frameworks && zip -qry "$GITHUB_WORKSPACE/dist/LLTS.xcframework.zip" LLTS.xcframework)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CrownLink
+          path: dist/*.*
+
+      - name: Publish the ios-latest prerelease
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f ios-latest
+          git push -f origin ios-latest
+          notes="Unsigned CrownLink built from ${GITHUB_SHA::7}. Sign CrownLink-unsigned.ipa with your team to install it."
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release edit ios-latest --prerelease --notes "$notes"
+          else
+            gh release create ios-latest --prerelease --title "CrownLink (latest build)" --notes "$notes"
+          fi
+          gh release upload ios-latest dist/CrownLink-unsigned.ipa dist/CrownLink.app.zip dist/LLTS.xcframework.zip --clobber
