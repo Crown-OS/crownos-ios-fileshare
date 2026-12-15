@@ -13,6 +13,7 @@ never replaces one already on the phone.
 | `Sources/FFSPKit/` | The protocol library (Swift package, iOS 17 / macOS 14) |
 | `App/CrownLink/` | SwiftUI app sources and the Info.plist keys to merge |
 | `Tests/FFSPKitTests/` | XCTest against vectors printed by the real Rust crates (ffsp-protocol, blake3, snow) |
+| `PHONE_CONTROL_GUIDE.md` | The iPhone side of [crownos-phone-control](https://github.com/Crown-OS/crownos-phone-control): nothing to install, trust, Developer Mode, pairing again |
 | `LINUX_IPHETH_GUIDE.md` | Arch and Aurora setup for iPhone USB tethering (usbmuxd, ipheth, NetworkManager/networkd, firewall) |
 | `interop/` | The sandbox checks: Rust vector and peer harness, Python mirror of FFSPKit, and the live test script |
 
